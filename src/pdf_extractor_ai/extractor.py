@@ -1,4 +1,4 @@
-"""Page-by-page PDF extraction on a pool of private Docling converters."""
+"""Page-by-page PDF extraction with isolated Docling workers."""
 
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ from typing import Any, Self, cast
 from docling_core.types.doc.document import DoclingDocument
 
 from pdf_extractor_ai.reflow import SectionAssembler
-from pdf_extractor_ai.scanned import is_scanned_pdf
 
 logger = logging.getLogger(__name__)
 
@@ -146,14 +145,22 @@ class _Job:
     do_ocr: bool
     max_pages: int | None
     name: str
-    future: Future[Any]
     markdown_only: bool = False
-    cancelled: threading.Event | None = None
     ocr_tables: bool = False
 
 
+@dataclass(slots=True)
+class _QueuedJob:
+    job: _Job
+    future: Future[Any]
+    cancelled: threading.Event | None
+
+
 class PdfExtractor:
-    """Extract PDFs from a shared queue. Each worker owns its Docling converters."""
+    """Extract PDFs in private worker processes with reusable Docling converters.
+
+    An explicitly supplied converter factory runs in the caller's process.
+    """
 
     def __init__(
         self,
@@ -163,9 +170,8 @@ class PdfExtractor:
     ) -> None:
         if num_workers < 1:
             raise ValueError("num_workers must be at least 1")
-        self._use_default_factory = converter_factory is None
-        self._factory = converter_factory or build_converter
-        self._queue: queue.Queue[_Job | None] = queue.Queue(maxsize=4)
+        self._factory = converter_factory
+        self._queue: queue.Queue[_QueuedJob | None] = queue.Queue(maxsize=4)
         self._admission = threading.Condition()
         self._pending_bytes = 0
         self._byte_limit = 64 * 1024 * 1024
@@ -285,55 +291,51 @@ class PdfExtractor:
                     self._admission.notify_all()
                 raise RuntimeError("PdfExtractor is shut down")
             self._queue.put(
-                _Job(
-                    pdf_bytes=pdf_bytes,
-                    do_ocr=do_ocr,
-                    max_pages=max_pages,
-                    name=name,
+                _QueuedJob(
+                    job=_Job(
+                        pdf_bytes=pdf_bytes,
+                        do_ocr=do_ocr,
+                        max_pages=max_pages,
+                        name=name,
+                        markdown_only=markdown_only,
+                    ),
                     future=future,
-                    markdown_only=markdown_only,
                     cancelled=cancelled,
                 )
             )
         return future
 
     def _run(self) -> None:
-        converters: dict[tuple[bool, bool], Any] = {}
+        from pdf_extractor_ai._worker import ConversionWorker
+
+        worker = ConversionWorker()
+        converters: dict[bool, Any] = {}
         while True:
-            job = self._queue.get()
-            if job is None:
+            queued = self._queue.get()
+            if queued is None:
+                worker.close()
                 return
+            job = queued.job
             started = time.perf_counter()
             try:
-                if job.cancelled and job.cancelled.is_set():
-                    job.future.cancel()
-                if not job.future.set_running_or_notify_cancel():
+                if queued.cancelled and queued.cancelled.is_set():
+                    queued.future.cancel()
+                if not queued.future.set_running_or_notify_cancel():
                     continue
-                scanned = False
-                if self._use_default_factory:
-                    scanned = is_scanned_pdf(job.pdf_bytes, max_pages=job.max_pages)
-                do_ocr = job.do_ocr or scanned
-                ocr_tables = scanned
-                if scanned and not job.do_ocr:
-                    logger.info(
-                        "Detected scanned PDF %s; enabling full-page OCR for tables",
-                        job.name,
-                    )
-                job.do_ocr = do_ocr
-                job.ocr_tables = ocr_tables
-                key = (do_ocr, ocr_tables)
-                converter = converters.get(key)
-                if converter is None:
-                    if self._use_default_factory:
-                        converter = build_converter(do_ocr, ocr_tables=ocr_tables)
-                    else:
-                        converter = self._factory(do_ocr)
-                    converters[key] = converter
-                job.future.set_result(_convert_pdf(converter, job))
+                if self._factory is None:
+                    result = worker.extract(job)
+                else:
+                    converter = converters.get(job.do_ocr)
+                    if converter is None:
+                        converter = self._factory(job.do_ocr)
+                        converters[job.do_ocr] = converter
+                    result = _convert_pdf(converter, job)
+                queued.future.set_result(result)
+                del result
             except Exception as exc:
                 logger.exception("PDF extract failed for %s", job.name)
-                if not job.future.done():
-                    job.future.set_exception(exc)
+                if not queued.future.done():
+                    queued.future.set_exception(exc)
             finally:
                 with self._admission:
                     self._pending_bytes -= len(job.pdf_bytes)
@@ -343,11 +345,11 @@ class PdfExtractor:
                     job.name,
                     time.perf_counter() - started,
                 )
-                del job
+                del job, queued
                 gc.collect()
 
 
-def _convert_pdf(converter: Any, job: _Job) -> Any:
+def _convert_pdf(converter: Any, job: _Job, *, use_pdfium: bool = False) -> Any:
     import pypdfium2 as pdfium
     from docling.exceptions import ConversionError
     from docling_core.types.io import DocumentStream
@@ -390,6 +392,8 @@ def _convert_pdf(converter: Any, job: _Job) -> Any:
                     with _prefer_ocr_table_cells() if job.ocr_tables else nullcontext():
                         result = converter.convert(source, page_range=page_range)
                 except ConversionError:
+                    if use_pdfium:
+                        raise
                     logger.warning(
                         "Retrying PDF chunk with PDFium backend: name=%s pages=%s",
                         job.name,

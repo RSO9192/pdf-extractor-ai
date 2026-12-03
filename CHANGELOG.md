@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.5] - 2026-12-03
+
+### Fixed
+
+- Run default PDF extraction in a reusable child process so native parser crashes such as `SIGBUS`, `SIGILL`, and `SIGSEGV` cannot terminate the caller. If the child crashes, retry the PDF with PDFium in a fresh process. If that process also crashes, raise a Python `RuntimeError` that identifies the signal or exit status. Custom converter factories run in the caller's process.
+- Add regression coverage for the World Bank PDF that crashes Docling with OCR disabled, plus signal tests that verify the extractor can handle later requests after a worker crash.
+
 ## [0.3.4] - 2026-11-24
 
 ### Added
@@ -102,6 +109,7 @@ Initial package release.
 - `to_markdown` with page banners, plus helpers for document title, page slices, low-text checks, and layout spans.
 - Unit tests for reflow, extraction, summaries, and markdown; optional Gemini integration test when `GEMINI_API_KEY` is set.
 
+[0.3.5]: https://github.com/RSO9192/pdf-extractor-ai/compare/v0.3.4...v0.3.5
 [0.2.2]: https://github.com/RSO9192/pdf-extractor-ai/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/RSO9192/pdf-extractor-ai/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/RSO9192/pdf-extractor-ai/compare/v0.1.0...v0.2.0

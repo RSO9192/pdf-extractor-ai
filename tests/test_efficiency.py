@@ -9,7 +9,8 @@ from typing import Any
 import pytest
 from docling_core.types.doc.document import DoclingDocument
 
-from pdf_extractor_ai.extractor import PdfExtractor
+from pdf_extractor_ai._worker import _extract
+from pdf_extractor_ai.extractor import PdfExtractor, _Job
 from pdf_extractor_ai.image_summarizer import summarize_images
 from pdf_extractor_ai.markdown import layout_from_markdown, to_markdown
 from pdf_extractor_ai.reflow import SectionAssembler
@@ -150,10 +151,10 @@ def test_default_factory_initializes_cpu_non_ocr_pipeline_once(
             ).pipeline_options
 
     monkeypatch.setattr(module, "DocumentConverter", Converter)
-    with PdfExtractor() as extractor:
-        assert created == []
-        extractor.extract(_pdf(1))
-        extractor.extract(_pdf(1))
+    converters: dict[tuple[bool, bool, bool], Any] = {}
+    job = _Job(_pdf(1), do_ocr=False, max_pages=None, name="sample.pdf")
+    _extract(job, converters, use_pdfium=False)
+    _extract(job, converters, use_pdfium=False)
     assert len(created) == 1
     assert len(created[0].initializations) == 1
     assert created[0].options.do_ocr is False

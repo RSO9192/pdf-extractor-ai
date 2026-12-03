@@ -33,12 +33,5 @@ def test_kenya_survey_markdown_stays_compact(markdown: str) -> None:
     assert "Maize" in markdown
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Page 10 table of contents comes out of TableFormer as a 238x342 grid "
-        "repeating one 287-char text in 469 cells when do_cell_matching is off"
-    ),
-)
 def test_kenya_survey_markdown_has_no_overlong_lines(markdown: str) -> None:
     assert max(len(line) for line in markdown.splitlines()) <= _MAX_LINE_CHARS

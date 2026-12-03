@@ -53,7 +53,7 @@ print(document_title(document, fallback="report.pdf"))
 print(to_markdown(document))
 ```
 
-`num_workers` threads share one queue. Each thread builds its own Docling converter on first use and keeps a private converter for each `do_ocr` value. Use the extractor as a context manager, or call `shutdown()` when you are done.
+`num_workers` workers share one queue. Each starts a private child process on first use and reuses its Docling converters across jobs. If a child crashes, the extractor retries that PDF with PDFium in a fresh process. If the retry also crashes, the extractor raises a `RuntimeError` with the worker's exit status. Use the extractor as a context manager, or call `shutdown()` when you are done. A custom `converter_factory` runs in the caller's process.
 
 `extract_async` is the same job, awaited from an event loop:
 
