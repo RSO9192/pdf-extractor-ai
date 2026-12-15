@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.6] - 2026-12-15
+
+### Changed
+
+- Upgrade locked dependencies, including Docling 2.159.0, docling-core 2.110.0, docling-parse 7.29.1, and RapidOCR 3.10.1. The model-download repos, revisions, and RapidOCR ONNX files are unchanged.
+
 ## [0.3.5] - 2026-12-03
 
 ### Fixed

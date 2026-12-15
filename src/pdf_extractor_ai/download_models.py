@@ -4,9 +4,10 @@ Installed with the package. Run ``pdf_extractor_download_models`` after ``pdf-ex
 is installed, while the network is still available, and before setting
 ``HF_HUB_OFFLINE``.
 
-Pinned for the Docling version in ``uv.lock`` (2.150.0) and RapidOCR 3.10.0.
-Docling 2.150.1 requests the same Hugging Face revisions. When either version
-changes, replace the constants below with the revisions that release passes to
+Pinned for the Docling version in ``uv.lock`` (2.159.0) and RapidOCR 3.10.1.
+Docling 2.159.0 requests the same Hugging Face revisions as 2.150.0. RapidOCR
+3.10.1 still selects the v3.10.0 ONNX files. When either version changes,
+replace the constants below with the revisions that release passes to
 ``snapshot_download`` and the RapidOCR ONNX files it selects. The README
 section "Model weights" is the checklist for that update.
 
@@ -38,7 +39,8 @@ HUGGINGFACE_REPOS: tuple[tuple[str, str], ...] = (
     ("docling-project/DocumentFigureClassifier-v2.5", "main"),
 )
 
-# RapidOCR 3.10.0, onnxruntime. Spanish (iso:es) and English share these
+# RapidOCR 3.10.1, onnxruntime. It still selects the v3.10.0 checkpoints.
+# Spanish (iso:es) and English share these
 # PP-OCRv6 small checkpoints. SHA-256 values are from that release's
 # default_models.yaml. Classification stays on the PP-OCRv4 mobile head.
 RAPIDOCR_FILES: tuple[tuple[str, str], ...] = (
